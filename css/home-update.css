@@ -271,3 +271,25 @@ body.spg-view-as .pm-admin-only{ display:none !important; }
 body.spg-view-as #spMenuSettings,
 body.spg-view-as #spMenuEditMode,
 body.spg-view-as #spMenuAddPost{ display:none !important; }
+
+/* =========================================================
+   विधा / आउँदै छन् / कोड-अपलोड sheet: अँध्यारो (dark) र उज्यालो दुवै
+   थीममा अक्षर स्पष्ट देखिने (पहिले बटनको अक्षर कालो भएर नदेखिने)
+   ========================================================= */
+.spg-sheet{ background:var(--bg2,#fff) !important; color:var(--text,#1a1a2e) !important; }
+.spg-sheet h2, .spg-sheet label, .spg-sheet div{ color:inherit; }
+.spg-sheet button{ color:var(--text,#1a1a2e); font-family:inherit; }
+.spg-sheet button.spg-genre-chip{ border-color:var(--border,#cfc7bd) !important; }
+.spg-sheet input[type="text"], .spg-sheet select, .spg-sheet textarea{
+  background:var(--bg3,#fff); color:var(--text,#1a1a2e); border-color:var(--border,#cfc7bd) !important;
+}
+.spg-code-btn{
+  flex:1; padding:11px 12px; border-radius:12px; border:1px solid var(--border,#cfc7bd);
+  background:var(--bg3,#eee); color:var(--text,#1a1a2e); font-size:14.5px; cursor:pointer;
+}
+.spg-code-btn:disabled{ opacity:.55; cursor:default; }
+
+/* GitHub कोड अपलोड मेनु — admin मात्र */
+#spMenuCode{ display:none !important; }
+body.spg-admin #spMenuCode{ display:flex !important; }
+body.spg-view-as #spMenuCode{ display:none !important; }
