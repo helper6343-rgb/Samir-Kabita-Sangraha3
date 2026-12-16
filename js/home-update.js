@@ -648,10 +648,77 @@
     var grid = document.getElementById('allCards');
     if (!grid) return;
     directChildren(grid, 'bk-extra-item').forEach(function (e) { e.remove(); });
-    for (var i = EXTRA.length - 1; i >= 0; i--) {
-      grid.insertBefore(makeExtraCard(EXTRA[i]), grid.firstChild);
+    /* सबैभन्दा नयाँ रचना सबैभन्दा पहिले (माथि) देखियोस् */
+    var sorted = extraNewestFirst();
+    for (var i = sorted.length - 1; i >= 0; i--) {
+      grid.insertBefore(makeExtraCard(sorted[i]), grid.firstChild);
     }
+    syncHeroExtra();
   }
+  function extraNewestFirst() {
+    return EXTRA.slice().sort(function (a, b) { return (b.created || 0) - (a.created || 0); });
+  }
+
+  /* ---------- माथिको आफैं सर्ने फोटो-स्लाइडरमा नयाँ (थप) रचना पनि ---------- */
+  function makeHeroSlide(entry) {
+    var bg = entry.photo || entry.cover || '';
+    var small = entry.cover || entry.photo || '';
+    var el = document.createElement('div');
+    el.className = 'hero-slide';
+    el.setAttribute('data-extra', entry.id);
+    function imgTag(src, cls, style) {
+      var im = document.createElement('img');
+      im.src = src; im.alt = '';
+      if (cls) im.className = cls;
+      if (style) im.style.cssText = style;
+      im.onerror = function () { im.style.visibility = 'hidden'; };
+      return im;
+    }
+    if (bg) el.appendChild(imgTag(bg, 'hero-slide-bg'));
+    var info = document.createElement('div'); info.className = 'hero-slide-info';
+    var tag = document.createElement('div'); tag.className = 'hero-slide-tag'; tag.textContent = entry.genre || 'कविता';
+    var tt = document.createElement('div'); tt.className = 'hero-slide-title'; tt.textContent = entry.title || '';
+    var bt = document.createElement('div'); bt.className = 'hero-slide-btn'; bt.textContent = 'पढ्नुस्';
+    info.appendChild(tag); info.appendChild(tt); info.appendChild(bt);
+    el.appendChild(info);
+    var cv = document.createElement('div'); cv.className = 'hero-slide-cover';
+    if (small) cv.appendChild(imgTag(small, '', 'width:100%;height:100%;object-fit:cover;border-radius:10px;'));
+    else cv.textContent = '📖';
+    el.appendChild(cv);
+    el.addEventListener('click', function () { openExtraPost(entry); });
+    return el;
+  }
+  function syncHeroExtra() {
+    try {
+      var cont = document.getElementById('heroSlides'), dots = document.getElementById('heroDots');
+      if (!cont || !dots || typeof heroSlides === 'undefined') return;
+      Array.prototype.slice.call(cont.querySelectorAll('.hero-slide[data-extra]')).forEach(function (e) { e.remove(); });
+      for (var k = heroSlides.length - 1; k >= 0; k--) if (heroSlides[k] && heroSlides[k].__extra) heroSlides.splice(k, 1);
+      var list = extraNewestFirst();
+      for (var j = list.length - 1; j >= 0; j--) {
+        cont.insertBefore(makeHeroSlide(list[j]), cont.firstChild);
+        heroSlides.unshift({ __extra: true, id: list[j].id });
+      }
+      dots.innerHTML = heroSlides.map(function (_, i) {
+        return '<div class="hero-dot' + (i === 0 ? ' active' : '') + '" onclick="goToSlide(' + i + ')"></div>';
+      }).join('');
+      if (typeof goToSlide === 'function') goToSlide(0);
+    } catch (e) {}
+  }
+  /* native renderHero() (भाषा बदल्दा पनि चल्ने) पछि नयाँ रचनाका slide फेरि थप्ने */
+  (function patchRenderHero() {
+    var t = setInterval(function () {
+      if (typeof window.renderHero === 'function') {
+        clearInterval(t);
+        if (window.renderHero.__spg) return;
+        var orig = window.renderHero;
+        window.renderHero = function () { orig.apply(this, arguments); syncHeroExtra(); };
+        window.renderHero.__spg = true;
+        if (EXTRA.length) syncHeroExtra();
+      }
+    }, 50);
+    setTimeout(function () { clearInterval(t); }, 10000);
+  })();
   async function deleteExtra(id) {
     var a = admin();
     if (!a || !a.isLoggedIn()) { toast('पहिले लगइन गर्नुस्'); return; }
@@ -996,7 +1063,30 @@
     });
   })();
 
+  /* ⋮ / ☰ मेनुका कुनै पनि विकल्प थिच्दा मेनु आफैं बन्द होस् */
+  function initMenusAutoClose() {
+    var dm = document.getElementById('dropdownMenu');
+    if (dm) dm.addEventListener('click', function (e) {
+      if (!e.target.closest('a')) return;
+      setTimeout(function () { ['open', 'show', 'active', 'visible'].forEach(function (c) { dm.classList.remove(c); }); }, 0);
+    });
+    var pm = document.getElementById('poemMoreMenu');
+    function shutPoemMenu() {
+      if (!pm) return;
+      pm.classList.remove('open');
+      var b = document.getElementById('poemMoreBtn'); if (b) b.setAttribute('aria-expanded', 'false');
+    }
+    if (pm) pm.addEventListener('click', function (e) {
+      if (e.target.closest('button')) setTimeout(shutPoemMenu, 0);
+    });
+    var modal = document.getElementById('poemModal');
+    if (modal && pm) new MutationObserver(function () {
+      if (!modal.classList.contains('open')) shutPoemMenu();
+    }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+  }
+
   function initGenreUpcoming() {
+    initMenusAutoClose();
     var gBtn = document.getElementById('spMenuGenre');
     var uBtn = document.getElementById('spMenuUpcoming');
     if (gBtn) gBtn.addEventListener('click', function (e) {
@@ -1016,6 +1106,170 @@
       loadUpcoming().then(renderUpcomingSheet);
     });
     loadUpcoming();
+    /* admin मात्र देख्ने: GitHub कोड अपलोड */
+    var dm = document.getElementById('dropdownMenu');
+    if (dm && !document.getElementById('spMenuCode')) {
+      var cBtn = document.createElement('a');
+      cBtn.href = '#'; cBtn.id = 'spMenuCode';
+      cBtn.innerHTML = '💻 <span>GitHub कोड अपलोड</span>';
+      cBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        ['open', 'show', 'active', 'visible'].forEach(function (c) { dm.classList.remove(c); });
+        var a = admin();
+        if (!a || !a.isLoggedIn()) { toast('पहिले लगइन गर्नुस्'); return; }
+        codeRows = [];
+        renderCodeSheet();
+        openSheet(codeOv);
+      });
+      if (uBtn && uBtn.nextSibling) dm.insertBefore(cBtn, uBtn.nextSibling); else dm.appendChild(cBtn);
+    }
+  }
+
+  /* =========================================================================
+     💻 GitHub कोड अपलोड (admin मात्र) — GitHub को वेबसाइटमा नगईकन, यहीँबाट
+     ZIP (मैले पठाएको site-update-vNN.zip) वा अलग-अलग फाइल सिधै repo मा हाल्ने
+     ========================================================================= */
+  var codeOv = sheetOverlay('spgCodeSheet');
+  var codeRows = [];            /* {path, b64, size, checked, protectedData} */
+  var codeBusy = false;
+  var PROTECTED_DATA = ['data/extra-posts.json', 'data/deleted.json', 'data/upcoming.json',
+    'data/overrides.json', 'data/book-covers.json', 'data/admin.json', 'data/about.json'];
+  function cleanPath(p) {
+    p = String(p || '').trim().replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/^\/+/, '');
+    if (!p || p.indexOf('..') !== -1 || /(^|\/)\.git(\/|$)/.test(p) || /\/$/.test(p)) return '';
+    return p;
+  }
+  function guessPath(name) {
+    if (/^(sw\.js|index\.html|about\.html|manifest\.json)$/i.test(name)) return name;
+    if (/^(kavita|sameerai)\.js$/i.test(name)) return 'data/' + name;
+    if (/\.js$/i.test(name)) return 'js/' + name;
+    if (/\.css$/i.test(name)) return 'css/' + name;
+    return name;
+  }
+  function fileB64(file) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { res(String(fr.result).split(',')[1] || ''); };
+      fr.onerror = function () { rej(new Error('फाइल पढिएन')); };
+      fr.readAsDataURL(file);
+    });
+  }
+  function loadJSZip() {
+    if (window.JSZip) return Promise.resolve();
+    if (loadJSZip._p) return loadJSZip._p;
+    loadJSZip._p = new Promise(function (res, rej) {
+      var sc = document.createElement('script');
+      sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+      sc.onload = function () { window.JSZip ? res() : rej(new Error('ZIP खोल्ने टूल लोड भएन')); };
+      sc.onerror = function () { loadJSZip._p = null; rej(new Error('ZIP खोल्ने टूल लोड भएन। इन्टरनेट जाँच्नुस्।')); };
+      document.head.appendChild(sc);
+    });
+    return loadJSZip._p;
+  }
+  function addRow(path, b64, size) {
+    var cp = cleanPath(path);
+    var prot = PROTECTED_DATA.indexOf(cp) !== -1;
+    codeRows.push({ path: cp || path, b64: b64, size: size, checked: !!cp && !prot, protectedData: prot });
+  }
+  async function readZipFile(file) {
+    await loadJSZip();
+    var zip = await window.JSZip.loadAsync(file);
+    var names = [];
+    zip.forEach(function (rel, entry) { if (!entry.dir) names.push(rel); });
+    for (var i = 0; i < names.length; i++) {
+      var rel = names[i];
+      if (/^__MACOSX\//.test(rel) || /(^|\/)\.DS_Store$/.test(rel)) continue;
+      var b64 = await zip.file(rel).async('base64');
+      addRow(rel, b64, Math.round(b64.length * 0.75));
+    }
+  }
+  function renderCodeSheet(statusHtml) {
+    var sheet = codeOv.querySelector('.spg-sheet');
+    var html = '<h2 style="text-align:center;margin:0 0 4px;font-size:20px;">💻 GitHub कोड अपलोड</h2>' +
+      '<div style="text-align:center;font-size:13px;opacity:.75;margin-bottom:14px;">मैले पठाएको <b>ZIP</b> छान्नुस् (भित्रका फाइल आफैं सही ठाउँमा जान्छन्), वा अलग-अलग फाइल छान्नुस्।</div>' +
+      '<div style="display:flex;gap:8px;margin-bottom:12px;">' +
+      '<button id="spgCodeZipBtn" type="button" class="spg-code-btn">📦 ZIP छान्नुस्</button>' +
+      '<button id="spgCodeFilesBtn" type="button" class="spg-code-btn">📄 फाइल छान्नुस्</button></div>' +
+      '<input id="spgCodeZip" type="file" accept=".zip,application/zip" hidden>' +
+      '<input id="spgCodeFiles" type="file" multiple hidden>';
+    if (codeRows.length) {
+      html += '<div style="max-height:34vh;overflow:auto;border:1px solid var(--border,#ddd);border-radius:12px;padding:6px 8px;margin-bottom:12px;">';
+      codeRows.forEach(function (r, i) {
+        html += '<div style="display:flex;align-items:center;gap:6px;padding:5px 0;' + (i ? 'border-top:1px solid var(--border,#ddd);' : '') + '">' +
+          '<input type="checkbox" class="spgCodeChk" data-i="' + i + '"' + (r.checked ? ' checked' : '') + '>' +
+          '<input type="text" class="spgCodePath" data-i="' + i + '" value="' + esc(r.path) + '" style="flex:1;min-width:0;padding:6px 8px;border-radius:8px;border:1px solid var(--border,#ccc);background:var(--bg3,#fff);color:var(--text,#222);font-size:13px;">' +
+          '<span style="font-size:11px;opacity:.65;white-space:nowrap;">' + Math.max(1, Math.round(r.size / 1024)) + ' KB</span></div>' +
+          (r.protectedData ? '<div style="font-size:11.5px;color:#d9822b;margin:-2px 0 4px 26px;">⚠️ यो डेटा फाइल हो — अपलोड गरे साइटको सामग्री बदलिन सक्छ (पहिले चिन्ह हटाइएको)</div>' : '');
+      });
+      html += '</div><button id="spgCodeGo" type="button" class="spg-code-btn" style="width:100%;background:#e8710a;color:#fff;border-color:#e8710a;font-weight:600;">⬆️ छानिएका फाइल अपलोड गर्नुस्</button>';
+    }
+    html += '<div id="spgCodeMsg" style="margin-top:12px;font-size:13.5px;line-height:1.7;">' + (statusHtml || '') + '</div>';
+    sheet.innerHTML = html;
+
+    var zipIn = sheet.querySelector('#spgCodeZip'), filesIn = sheet.querySelector('#spgCodeFiles'), msg = sheet.querySelector('#spgCodeMsg');
+    sheet.querySelector('#spgCodeZipBtn').addEventListener('click', function () { if (!codeBusy) zipIn.click(); });
+    sheet.querySelector('#spgCodeFilesBtn').addEventListener('click', function () { if (!codeBusy) filesIn.click(); });
+    zipIn.addEventListener('change', async function () {
+      var f = this.files && this.files[0]; this.value = '';
+      if (!f) return;
+      msg.textContent = 'ZIP खोल्दैछ…';
+      try { codeRows = []; await readZipFile(f); renderCodeSheet(codeRows.length ? '' : 'ZIP भित्र फाइल भेटिएन।'); }
+      catch (e) { renderCodeSheet('<span style="color:#d32f2f;">' + esc((e && e.message) || 'ZIP खुलेन') + '</span>'); }
+    });
+    filesIn.addEventListener('change', async function () {
+      var fl = Array.prototype.slice.call(this.files || []); this.value = '';
+      if (!fl.length) return;
+      try {
+        for (var i = 0; i < fl.length; i++) addRow(guessPath(fl[i].name), await fileB64(fl[i]), fl[i].size);
+        renderCodeSheet('फाइलको बाटो (path) ठीक छ कि हेर्नुस्, अनि अपलोड थिच्नुस्।');
+      } catch (e) { renderCodeSheet('<span style="color:#d32f2f;">' + esc((e && e.message) || 'फाइल खुलेन') + '</span>'); }
+    });
+    sheet.querySelectorAll('.spgCodeChk').forEach(function (c) {
+      c.addEventListener('change', function () { codeRows[+c.dataset.i].checked = c.checked; });
+    });
+    sheet.querySelectorAll('.spgCodePath').forEach(function (t) {
+      t.addEventListener('input', function () { codeRows[+t.dataset.i].path = t.value; });
+    });
+    var go = sheet.querySelector('#spgCodeGo');
+    if (go) go.addEventListener('click', function () { uploadCodeRows(sheet.querySelector('#spgCodeMsg'), go); });
+  }
+  async function uploadCodeRows(msg, goBtn) {
+    if (codeBusy) return;
+    var a = admin();
+    if (!a || !a.isLoggedIn()) { msg.innerHTML = '<span style="color:#d32f2f;">पहिले लगइन गर्नुस्।</span>'; return; }
+    var rows = codeRows.filter(function (r) { return r.checked; });
+    if (!rows.length) { msg.innerHTML = '<span style="color:#d32f2f;">कुनै फाइल छानिएको छैन।</span>'; return; }
+    for (var v = 0; v < rows.length; v++) {
+      if (!cleanPath(rows[v].path)) { msg.innerHTML = '<span style="color:#d32f2f;">गलत बाटो: ' + esc(rows[v].path) + '</span>'; return; }
+    }
+    if (!confirm(rows.length + ' फाइल GitHub मा अपलोड गर्ने हो? (पुराना फाइल बदलिनेछन्)')) return;
+    /* sw.js सबैभन्दा अन्त्यमा — अरू फाइल पुगिसकेपछि मात्र नयाँ version सक्रिय होस् */
+    rows.sort(function (x, y) { return (cleanPath(x.path) === 'sw.js') - (cleanPath(y.path) === 'sw.js'); });
+    codeBusy = true; goBtn.disabled = true;
+    var done = [], failed = [];
+    for (var i = 0; i < rows.length; i++) {
+      var path = cleanPath(rows[i].path);
+      msg.innerHTML = '⏳ ' + (i + 1) + '/' + rows.length + ' — ' + esc(path) + '<br>' + done.map(function (d) { return '✅ ' + esc(d); }).join('<br>');
+      try {
+        var ok = false, status = 0;
+        for (var t = 0; t < 3 && !ok; t++) {
+          var cur = await a.get(path);
+          var r = await putFile(path, rows[i].b64, 'App upload: ' + path, cur && cur.sha);
+          status = r.status;
+          if (r.ok) ok = true;
+          else if (r.status !== 409 && r.status !== 422) break;
+        }
+        if (ok) done.push(path); else failed.push(path + ' (' + status + ')');
+      } catch (e) { failed.push(path + ' (' + ((e && e.message) || 'त्रुटि') + ')'); }
+    }
+    codeBusy = false;
+    var out = '';
+    if (done.length) out += '✅ ' + done.length + ' फाइल अपलोड भए।<br>';
+    if (failed.length) out += '<span style="color:#d32f2f;">❌ भएनन्: ' + failed.map(esc).join(', ') + '</span><br>';
+    if (done.length) out += '<br>१–२ मिनेटमा साइटमा लागू हुन्छ। त्यसपछि app पूरै बन्द गरेर फेरि खोल्नुस् (नदेखिए uninstall → reinstall)।';
+    codeRows = codeRows.filter(function (r) { return !r.checked || failed.some(function (f) { return f.indexOf(cleanPath(r.path) + ' (') === 0; }); });
+    renderCodeSheet(out);
+    if (done.length) toast('कोड अपलोड भयो ✓', 3500);
   }
 
   /* =========================================================================
@@ -1030,7 +1284,8 @@
       document.querySelector('.ae-ov.ae-open, .ae-open') ||
       (genreOv.style.display === 'flex') ||
       (upcomingOv.style.display === 'flex') ||
-      (upFormOv.style.display === 'flex'));
+      (upFormOv.style.display === 'flex') ||
+      (codeOv.style.display === 'flex'));
   }
   function closeAllCustomOverlays() {
     document.querySelectorAll('.sp-ov.sp-open').forEach(function (o) { o.classList.remove('sp-open'); });
@@ -1038,6 +1293,7 @@
     if (genreOv.style.display === 'flex') closeSheet(genreOv);
     if (upcomingOv.style.display === 'flex') closeSheet(upcomingOv);
     if (upFormOv.style.display === 'flex') closeSheet(upFormOv);
+    if (codeOv.style.display === 'flex') closeSheet(codeOv);
   }
   function initOverlayBackFix() {
     var pushed = false;

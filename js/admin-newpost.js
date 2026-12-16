@@ -92,6 +92,7 @@
     '<div class="np-crop-wrap" id="npCropWrap"><img id="npCropImg"></div>' +
     '<div class="sp-zoom-row">🔍<input type="range" id="npCropZoom" min="0" max="2" step="0.01" value="0"></div>' +
     '<button class="sp-btn" id="npCropSave">यो फोटो राख्नुस्</button>' +
+    '<button class="sp-btn" id="npCropFit" type="button" style="margin-top:8px;background:transparent;border:1px solid currentColor;color:inherit">पूरा फोटो राख्नुस् (नकाटी)</button>' +
     '<div class="sp-msg" id="npCropMsg"></div>' +
     '</div>';
   document.body.appendChild(cropOv);
@@ -114,6 +115,34 @@
     }, 'image/jpeg', 0.88);
   });
 
+  /* "पूरा फोटो राख्नुस्" — फोटो नकाटी, ३:४ को बीचमा पूरै राख्ने; वरिपरि
+     त्यही फोटोको धमिलो रूप भरिन्छ (तेर्सो फोटोमा लेखिएको शीर्षक नकाटियोस् भनेर) */
+  var cropFile = null;
+  cropOv.querySelector('#npCropFit').addEventListener('click', function () {
+    if (!cropFile) return;
+    var url = URL.createObjectURL(cropFile), im = new Image();
+    im.onload = function () {
+      var c = document.createElement('canvas'); c.width = COVER_W; c.height = COVER_H;
+      var ctx = c.getContext('2d');
+      var rb = Math.max(COVER_W / im.width, COVER_H / im.height);
+      ctx.filter = 'blur(24px) brightness(.8)';
+      ctx.drawImage(im, (COVER_W - im.width * rb) / 2, (COVER_H - im.height * rb) / 2, im.width * rb, im.height * rb);
+      ctx.filter = 'none';
+      var rf = Math.min(COVER_W / im.width, COVER_H / im.height);
+      var dw = im.width * rf, dh = im.height * rf;
+      ctx.drawImage(im, (COVER_W - dw) / 2, (COVER_H - dh) / 2, dw, dh);
+      URL.revokeObjectURL(url);
+      c.toBlob(function (blob) {
+        if (!blob) { cropOv.querySelector('#npCropMsg').textContent = 'फोटो तयार भएन।'; return; }
+        if (cropper) { cropper.destroy(); cropper = null; }
+        cropOv.classList.remove('sp-open');
+        if (cropResolve) cropResolve(blob);
+      }, 'image/jpeg', 0.88);
+    };
+    im.onerror = function () { cropOv.querySelector('#npCropMsg').textContent = 'फोटो खुलेन।'; };
+    im.src = url;
+  });
+
   function loadCropper() {
     if (window.Cropper) return Promise.resolve();
     if (loadCropper._p) return loadCropper._p;
@@ -131,21 +160,26 @@
     return loadCropper._p;
   }
   function cropPhoto(file) {
+    cropFile = file;
     return loadCropper().then(function () {
+      if (!window.Cropper) throw new Error('फोटो मिलाउने टूल लोड भएन। इन्टरनेट जाँचेर फेरि प्रयास गर्नुस्।');
       return new Promise(function (resolve, reject) {
         cropResolve = resolve; cropReject = reject;
         var img = cropOv.querySelector('#npCropImg');
         var url = URL.createObjectURL(file);
+        img.onerror = function () { reject(new Error('फोटो खुलेन। अर्को फोटो छान्नुस्।')); };
         img.onload = function () {
-          cropOv.classList.add('sp-open');
-          cropOv.querySelector('#npCropZoom').value = 0;
-          if (cropper) cropper.destroy();
-          cropper = new Cropper(img, {
-            aspectRatio: COVER_W / COVER_H, viewMode: 1, autoCropArea: 1, background: false,
-            guides: false, center: false, highlight: false,
-            cropBoxMovable: false, cropBoxResizable: false, toggleDragModeOnDblclick: false,
-            zoomOnWheel: true, ready: function () { URL.revokeObjectURL(url); }
-          });
+          try {
+            cropOv.classList.add('sp-open');
+            cropOv.querySelector('#npCropZoom').value = 0;
+            if (cropper) cropper.destroy();
+            cropper = new Cropper(img, {
+              aspectRatio: COVER_W / COVER_H, viewMode: 1, autoCropArea: 1, background: false,
+              guides: false, center: false, highlight: false,
+              cropBoxMovable: false, cropBoxResizable: false, toggleDragModeOnDblclick: false,
+              zoomOnWheel: true, ready: function () { URL.revokeObjectURL(url); }
+            });
+          } catch (e) { cropOv.classList.remove('sp-open'); reject(e); }
         };
         img.src = url;
       });
@@ -162,7 +196,7 @@
       var blob = await cropPhoto(f);
       pendingBlob = blob;
       $('#npCoverPrev').src = URL.createObjectURL(blob);
-    } catch (e) { /* cancel bhayo */ }
+    } catch (e) { if (!e || e.message !== 'cancelled') toast((e && e.message) || 'फोटो राख्न सकिएन'); }
   });
 
   function b64FromBlob(blob) {
