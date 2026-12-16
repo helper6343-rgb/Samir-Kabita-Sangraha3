@@ -24,7 +24,7 @@
      key — यो गोप्य होइन, browser लाई दिइने मात्र हो (publishable key
      जस्तै)। असली गोप्य key (private) त Supabase Edge Function भित्र
      secret मा मात्र राखिएको छ, यता कहीं छैन। */
-  var VAPID_PUBLIC_KEY = 'BOGadMjOGkvOHxbj9obZ9JjWH89mivCPlgT0XhL2XBSDojbTbZ2FZwppS4DXmcJlmCfeiS08_5XP2PSsIRvm2ns';
+  var VAPID_PUBLIC_KEY = 'BNi7EVdvBv-TdXwh2LmVYs9apmEnSNJPvxhwfJX1JvH6Pp-HN3mdqOWlacoJ4yZPPUnbFtNweMnEKrCe82ZtvBE';
 
   function admin() { return window.SPG_ADMIN; }
   function isAdmin() { var a = admin(); return !!(a && a.isLoggedIn()); }
@@ -231,6 +231,15 @@
 
   /* ---------- एउटा thread का म्यासेज देखाउने (दुवै (पाठक/admin) view मा प्रयोग हुन्छ) ---------- */
   function renderMessages(box, rows, myRole, myId, onEdit, onDelete, otherAvatar) {
+    /* हरेक ४ सेकेन्डमा (polling) सबै सन्देश फेरि बनाउँदा बजिरहेको भ्वाइस
+       बीचमै कटिन्थ्यो (३-४ सेकेन्डमै रोकिने कारण यही थियो)। त्यसैले:
+       सन्देश नबदलिएको भए केही नगर्ने, र भ्वाइस बजिरहेको बेला फेरि नबनाउने */
+    var sig = rows.map(function (r) { return [r.id, r.text, r.edited ? 1 : 0, r.seen ? 1 : 0, (r.audio || '').length].join('~'); }).join('|') +
+      '#' + (otherAvatar || '').length + '#' + (myId && myId.photo ? myId.photo.length : 0);
+    if (box.__sig === sig) return;
+    var playing = Array.prototype.some.call(box.querySelectorAll('audio'), function (a) { return !a.paused && !a.ended; });
+    if (playing) return;
+    box.__sig = sig;
     if (!rows.length) { box.innerHTML = ''; var e = document.createElement('div'); e.className = 'chat-empty'; e.textContent = 'अहिलेसम्म कुनै सन्देश छैन। तल लेखेर पठाउनुस्।'; box.appendChild(e); return; }
     box.innerHTML = '';
     rows.forEach(function (m) {
@@ -311,7 +320,11 @@
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       } catch (e) { toast('माइक्रोफोनको अनुमति दिनुस्'); return; }
       chunks = [];
-      try { mediaRecorder = new MediaRecorder(stream); }
+      try {
+        var mt = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].filter(function (t) { return window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t); })[0];
+        var mo = { audioBitsPerSecond: 32000 }; if (mt) mo.mimeType = mt;
+        mediaRecorder = new MediaRecorder(stream, mo);
+      }
       catch (e) { toast('रेकर्डिङ सुरु भएन'); return; }
       mediaRecorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
       mediaRecorder.onstop = function () {
