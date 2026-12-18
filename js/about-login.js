@@ -617,8 +617,9 @@ textarea.sp-input{min-height:88px;line-height:1.7;resize:vertical}\
       forceClosedNow();
       if (obs) obs.disconnect();
       obs = new MutationObserver(function () {
-        ['open', 'show', 'active', 'visible'].forEach(function (c) { menu.classList.remove(c); });
-        menu.style.display = 'none';
+        /* बदलिएको भए मात्र फेरि लेख्ने — नत्र आफ्नै परिवर्तनले observer अनन्त घुम्न सक्छ (फोन hang) */
+        ['open', 'show', 'active', 'visible'].forEach(function (c) { if (menu.classList.contains(c)) menu.classList.remove(c); });
+        if (menu.style.display !== 'none') menu.style.display = 'none';
       });
       obs.observe(menu, { attributes: true, attributeFilter: ['class', 'style'] });
       if (endTimer) clearTimeout(endTimer);
