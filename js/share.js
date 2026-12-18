@@ -17,7 +17,7 @@ function getShareText() {
 }
 
 function getShareUrl() {
-  return `${window.location.origin}${window.location.pathname}?poem=${currentPoem?.id || ''}`;
+  return `${window.location.origin}${window.location.pathname}?poem=${(currentPoem && currentPoem.id) || ''}`;
 }
 
 function shareToWhatsApp() {
