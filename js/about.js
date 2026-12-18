@@ -110,5 +110,5 @@ function renderContact() {
 // ===== NEPALI NUMBER HELPER =====
 const NEPALI_NUMS = ['०','१','२','३','४','५','६','७','८','९'];
 function toNepaliNum(n) {
-  return String(n).split('').map(d => NEPALI_NUMS[+d] ?? d).join('');
+  return String(n).split('').map(d => (NEPALI_NUMS[+d] !== undefined ? NEPALI_NUMS[+d] : d)).join('');
 }
