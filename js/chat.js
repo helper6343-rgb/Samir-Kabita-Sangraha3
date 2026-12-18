@@ -197,7 +197,7 @@
     catch (e) { return ''; }
   }
   function defaultAvatar() {
-    return 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="%23bbb"/><circle cx="20" cy="15" r="7" fill="%23fff"/><ellipse cx="20" cy="33" rx="13" ry="9" fill="%23fff"/></svg>');
+    return 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#bbb"/><circle cx="20" cy="15" r="7" fill="#fff"/><ellipse cx="20" cy="33" rx="13" ry="9" fill="#fff"/></svg>');
   }
 
   /* थप्ने ⋮ मेनु (सन्देशकै छेउमा) बन्द गर्ने */
@@ -356,7 +356,7 @@
   visitOv.className = 'sp-ov'; visitOv.id = 'cvChat';
   visitOv.innerHTML =
     '<div class="sp-sheet">' +
-    '<button class="sp-x" aria-label="बन्द">✕</button>' +
+    '<button class="sp-x" aria-label="पछाडि">←</button>' +
     '<h2>💬 Chat</h2>' +
     '<div class="sp-sub">तपाईंको सन्देश सिधै समीरलाई पुग्छ</div>' +
     '<button id="cvNotifBtn" class="chat-notif-btn" type="button">🔔 Notification सक्रिय गर्नुस्</button>' +
@@ -458,7 +458,7 @@
   inboxOv.className = 'sp-ov'; inboxOv.id = 'caInbox';
   inboxOv.innerHTML =
     '<div class="sp-sheet">' +
-    '<button class="sp-x" aria-label="बन्द">✕</button>' +
+    '<button class="sp-x" aria-label="पछाडि">←</button>' +
     '<h2>📥 सन्देशहरू</h2>' +
     '<div class="sp-sub">पाठकहरूको कुराकानी</div>' +
     '<button id="caNotifBtn" class="chat-notif-btn" type="button">🔔 Notification सक्रिय गर्नुस्</button>' +
@@ -527,7 +527,7 @@
   threadOv.className = 'sp-ov'; threadOv.id = 'caThread';
   threadOv.innerHTML =
     '<div class="sp-sheet">' +
-    '<button class="sp-x" aria-label="बन्द">✕</button>' +
+    '<button class="sp-x" aria-label="पछाडि">←</button>' +
     '<button class="chat-back" id="caBack">← सूचीमा फर्कनुस्</button>' +
     '<h2 id="caThreadTitle">पाठक</h2>' +
     '<div class="chat-box" id="caBox"></div>' +
