@@ -712,9 +712,10 @@
         clearInterval(t);
         if (window.renderHero.__spg) return;
         var orig = window.renderHero;
-        window.renderHero = function () { orig.apply(this, arguments); syncHeroExtra(); };
+        window.renderHero = function () { orig.apply(this, arguments); syncHeroExtra(); syncHeroNative(); };
         window.renderHero.__spg = true;
         if (EXTRA.length) syncHeroExtra();
+        syncHeroNative();
       }
     }, 50);
     setTimeout(function () { clearInterval(t); }, 10000);
@@ -1322,6 +1323,14 @@
      त्यसैले back/edge-swipe थिच्दा app बाटै बाहिरिन्छ। openSameerAI/
      closeSameerAI लाई यहीँबाट wrap गरेर history-सँग जोड्ने — असली फाइल
      कहिल्यै छोइँदैन । */
+  /* native app.js को hideTopOverlay() ले `_hideSameerAI()` बोलाउँछ तर त्यो कतै परिभाषित छैन थियो —
+     त्यसैले AI खोलेर Back थिच्दा त्रुटि आएर पूरै app बन्द हुन्थ्यो। यहाँ परिभाषित गरिदियो। */
+  if (typeof window._hideSameerAI !== 'function') {
+    window._hideSameerAI = function () {
+      var m = document.getElementById('sameerAIModal');
+      if (m) m.classList.remove('open');
+    };
+  }
   (function guardSameerAIHistory() {
     var tries = 0;
     var t = setInterval(function () {
@@ -1340,6 +1349,223 @@
         clearInterval(t);
       } else if (tries > 50) clearInterval(t);
     }, 100);
+  })();
+
+  /* ---------- v43: hero मा पुराना (native) कविताको सानो फोटो = home-page को किताब-कभर ---------- */
+  function nzT(s) {
+    return String(s || '').replace(/[\u200c\u200d\s]+/g, '')
+      .replace(/ाे/g, 'ो').replace(/ाै/g, 'ौ').replace(/ी/g, 'ि').replace(/ू/g, 'ु').replace(/ँ/g, 'ं')
+      .replace(/[०-९]/g, function (d) { return String(d.charCodeAt(0) - 2406); });
+  }
+  function bookCoverFor(title) {
+    var t = String(title || '').trim();
+    if (MAP[t]) return MAP[t];
+    var n = nzT(t);
+    for (var k in MAP) { if (MAP.hasOwnProperty(k) && nzT(k) === n) return MAP[k]; }
+    return '';
+  }
+  function syncHeroNative() {
+    try {
+      var cont = document.getElementById('heroSlides');
+      if (!cont || typeof heroSlides === 'undefined') return;
+      var natives = heroSlides.filter(function (p) { return p && !p.__extra; });
+      var els = Array.prototype.slice.call(cont.children).filter(function (e) { return !e.hasAttribute('data-extra'); });
+      for (var i = 0; i < els.length && i < natives.length; i++) {
+        var url = bookCoverFor(natives[i].title);
+        if (!url) continue;
+        var img = els[i].querySelector('.hero-slide-cover img');
+        if (img && img.getAttribute('src') !== url) {
+          img.onerror = (function (im, back) { return function () { im.onerror = null; im.src = back; }; })(img, natives[i].cover || '');
+          img.src = url;
+        }
+      }
+    } catch (e) {}
+  }
+  /* ---------- v43: फोटो ढिलो (lazy) लोड — कमजोर फोनमा hang नहोस् ---------- */
+  var lazyTimer = null;
+  function lazify() {
+    lazyTimer = null;
+    try {
+      var imgs = document.querySelectorAll('#heroSlides img, #allCards img');
+      for (var i = 0; i < imgs.length; i++) {
+        var im = imgs[i];
+        if (!im.hasAttribute('loading')) im.setAttribute('loading', 'lazy');
+        if (!im.hasAttribute('decoding')) im.setAttribute('decoding', 'async');
+      }
+    } catch (e) {}
+  }
+  function lazifySoon() { if (!lazyTimer) lazyTimer = setTimeout(lazify, 150); }
+  (function initLazy() {
+    var tries = 0;
+    var t = setInterval(function () {
+      tries++;
+      var h = document.getElementById('heroSlides'), g = document.getElementById('allCards');
+      if (h && g) {
+        clearInterval(t);
+        try {
+          var mo = new MutationObserver(lazifySoon);
+          mo.observe(h, { childList: true, subtree: true });
+          mo.observe(g, { childList: true, subtree: true });
+        } catch (e) {}
+        lazify();
+      } else if (tries > 60) clearInterval(t);
+    }, 200);
+  })();
+
+  /* ---------- v43: समीर AI — रचनाको व्याख्या / विश्लेषण (यही फोनमा चल्ने, इन्टरनेट-रहित) ----------
+     नोट: यो असली "ठूलो AI" होइन; रचनाको पाठ पढेर नियममा आधारित (heuristic) विश्लेषण हो। */
+  (function aiWorks() {
+    var THEMES = [
+      ['प्रेम र माया', ['प्रेम', 'माया', 'मुटु', 'प्रिय', 'मन पर', 'पिरती', 'आशक्ति', 'मनको']],
+      ['देश र माटोप्रति प्रेम', ['देश', 'नेपाल', 'माटो', 'हिमाल', 'जन्मभूमि', 'राष्ट्र', 'वीर']],
+      ['मित्रता', ['मित्र', 'साथी', 'दोस्त', 'सङ्गी', 'संगी']],
+      ['सपना र यथार्थ', ['सपना', 'सपनि', 'विपनि', 'विपना', 'कल्पना', 'आशा', 'चाहना']],
+      ['परिवार र सम्बन्ध', ['आमा', 'बुवा', 'बाबा', 'दाजु', 'बहिनि', 'दिदि', 'भाइ', 'परिवार', 'घर']],
+      ['शिक्षा र ज्ञान', ['गुरु', 'शिक्षा', 'ज्ञान', 'विद्या', 'पढ', 'कक्षा', 'विद्यार्थि']],
+      ['पीडा र बिछोड', ['दुःख', 'आसु', 'आंसु', 'पिडा', 'पीडा', 'बिछोड', 'विछोड', 'रुन', 'रोए', 'एक्लो', 'वेदना', 'व्यथा']],
+      ['आशा र हिम्मत', ['उज्यालो', 'सफल', 'हिम्मत', 'साहस', 'उमङ', 'जित', 'उदाए', 'किरण']],
+      ['प्रकृति', ['नदि', 'फुल', 'हावा', 'पहाड', 'बादल', 'वर्षा', 'सुर्य', 'जुन', 'तारा', 'बन', 'हरिया']],
+      ['समाज र जीवन-व्यवहार', ['समाज', 'मानिस', 'मानव', 'गरिब', 'धर्म', 'व्यवहार', 'जिवन', 'जीवन', 'संसार']],
+      ['भक्ति र आध्यात्म', ['भगवान', 'ईश्वर', 'इश्वर', 'प्रार्थना', 'देवि', 'देवता', 'मन्दिर', 'ॐ']],
+      ['आधुनिक प्रविधि', ['मोबाइल', 'फोन', 'सन्देश', 'म्यासेज', 'सञ्जाल', 'इन्टरनेट', 'फेसबुक', 'सिन']]
+    ];
+    var POS = ['सुख', 'खुसि', 'हाँस', 'मुस्कान', 'उज्यालो', 'आशा', 'सफल', 'प्रेम', 'मिठो', 'राम्रो', 'सुन्दर', 'जित'];
+    var NEG = ['दुःख', 'आसु', 'रुन', 'पिडा', 'बिछोड', 'विछोड', 'एक्लो', 'अँध्यारो', 'अध्यारो', 'हार', 'निराश', 'वेदना', 'व्यथा'];
+
+    var GENRE_NE = { story: 'कथा', muktak: 'मुक्तक', geet: 'गीत', kavita: 'कविता', lekh: 'लेख', upanyas: 'उपन्यास', gazal: 'गजल' };
+    function cut(t, n) { t = String(t || ''); return t.length > n ? t.slice(0, n) + '…' : t; }
+    function allWorks() {
+      var out = [];
+      try {
+        if (typeof KAVITA_DATA !== 'undefined') {
+          KAVITA_DATA.forEach(function (p) {
+            out.push({ title: String(p.title || '').trim(), genre: GENRE_NE[String(p.category || '').toLowerCase()] || (typeof getCategoryLabel === 'function' ? getCategoryLabel(p.category) : p.category) || 'रचना',
+              text: String(p.content || ''), time: p.readTime || '', tags: p.tags || [] });
+          });
+        }
+        var ex = (window.SPG_EXTRA && window.SPG_EXTRA.list && window.SPG_EXTRA.list()) || [];
+        ex.forEach(function (e) {
+          out.push({ title: String(e.title || '').trim(), genre: e.genre || 'रचना', text: String(e.text || ''),
+            time: e.minutes ? (e.minutes + ' मिनेट') : '', tags: [] });
+        });
+      } catch (e) {}
+      return out.filter(function (w) { return w.title; });
+    }
+    function findWork(q, works) {
+      var nq = nzT(q), best = null, bl = 0;
+      works.forEach(function (w) {
+        var nt = nzT(w.title);
+        if (nt.length >= 2 && nq.indexOf(nt) !== -1 && nt.length > bl) { best = w; bl = nt.length; }
+      });
+      return best;
+    }
+    function countHits(ntext, words) {
+      var c = 0;
+      words.forEach(function (w) {
+        var nw = nzT(w), i = 0;
+        while ((i = ntext.indexOf(nw, i)) !== -1) { c++; i += nw.length; }
+      });
+      return c;
+    }
+    function analyze(w) {
+      var raw = w.text.replace(/\r/g, '').trim();
+      var lines = raw.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+      var stanzas = raw.split(/\n\s*\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+      var words = raw.split(/\s+/).filter(Boolean).length;
+      var nt = nzT(raw);
+      var themes = THEMES.map(function (t) { return { n: t[0], c: countHits(nt, t[1]) }; })
+        .filter(function (x) { return x.c > 0; }).sort(function (a, b) { return b.c - a.c; }).slice(0, 3);
+      var pos = countHits(nt, POS), neg = countHits(nt, NEG);
+      var tone = pos > neg + 1 ? 'आशावादी / सुखद' : (neg > pos + 1 ? 'भावुक / पीडाबोधी' : 'सन्तुलित / चिन्तनशील');
+      var speakers = lines.filter(function (l) { return l.length <= 10 && l.split(/\s+/).length === 1 && !/[।,.?!]/.test(l); });
+      var uniq = []; speakers.forEach(function (s) { if (uniq.indexOf(s) === -1) uniq.push(s); });
+      var isDialog = uniq.length >= 2 && speakers.length >= 3;
+      var verses = (raw.match(/।।\s*[०-९0-9]+\s*।।/g) || []).length;
+      var s = '📖 "' + w.title + '" — ' + w.genre + '\n';
+      if (!raw) return s + '\nयसको पाठ यहाँ भेटिएन (सायद पुस्तक/फोटो मात्र छ), त्यसैले भित्रको विश्लेषण गर्न सकिएन।';
+      s += '\n📏 आकार: करिब ' + words + ' शब्द, ' + lines.length + ' पङ्क्ति' + (stanzas.length > 1 ? ', ' + stanzas.length + ' खण्ड' : '') +
+           (verses ? ', ' + verses + ' श्लोक/पद' : '') + (w.time ? ' · पढ्न ' + w.time : '') + '\n';
+      if (isDialog) s += '🗣️ शैली: संवादात्मक — ' + uniq.slice(0, 4).join(' र ') + ' बीचको कुराकानी\n';
+      if (themes.length) s += '🎯 मुख्य भाव/विषय: ' + themes.map(function (x) { return x.n; }).join(', ') + '\n';
+      s += '🎭 समग्र स्वर: ' + tone + '\n';
+      if (stanzas.length > 1) {
+        s += '\n🧭 कुन कुरा कसरी अघि बढ्छ:\n';
+        var pick = stanzas.length <= 4 ? stanzas.map(function (_, i) { return i; }) : [0, 1, Math.floor(stanzas.length / 2), stanzas.length - 1];
+        var seen = {};
+        pick.forEach(function (i, k) {
+          if (seen[i]) return; seen[i] = 1;
+          var first = stanzas[i].split('\n')[0].trim();
+          var label = i === 0 ? 'सुरु' : (i === stanzas.length - 1 ? 'अन्त' : 'बीच');
+          s += '• ' + label + ': "' + cut(first, 70) + '"\n';
+        });
+      } else if (lines.length) {
+        s += '\n🧭 सुरुवात: "' + cut(lines[0], 70) + '"\n';
+      }
+      var cands = lines.filter(function (l) { return l.length >= 18 && l.length <= 70; });
+      if (cands.length) {
+        var scored = cands.map(function (l) {
+          var sc = 0; THEMES.forEach(function (t) { sc += countHits(nzT(l), t[1]); });
+          return { l: l, sc: sc };
+        }).sort(function (a, b) { return b.sc - a.sc; });
+        s += '\n✨ उल्लेखनीय पङ्क्ति: "' + scored[0].l + '"\n';
+      }
+      if (lines.length) s += '🔚 अन्तिम पङ्क्ति: "' + cut(lines[lines.length - 1], 70) + '"\n';
+      s += '\nℹ️ यो समीर AI को आफ्नै पाठ-आधारित विश्लेषण हो। गहिरो साहित्यिक व्याख्याका लागि पूरै पढ्नुस् — चाहनुहुन्छ भने "' + w.title + ' को अर्थ" भनेर पनि सोध्न सक्नुहुन्छ।';
+      return s;
+    }
+    function listAll(works) {
+      var by = {};
+      works.forEach(function (w) { (by[w.genre] = by[w.genre] || []).push(w.title); });
+      var s = '📚 यहाँ जम्मा ' + works.length + ' रचना छन्:\n';
+      Object.keys(by).forEach(function (g) { s += '\n▪ ' + g + ' (' + by[g].length + '): ' + by[g].join(', '); });
+      s += '\n\nकुनै रचनाको नाम लेखेर "बारे बताउनुस्" भन्नुस् — म त्यसको भाव, विषय र सारांश बताउँछु।';
+      return s;
+    }
+    function answer(q, works) {
+      var w = findWork(q, works);
+      if (w) return analyze(w);
+      var nq = nzT(q);
+      if (/सबै(रचना|कविता|लेख|कृति)|कतिवटा|कुनकुन|के केलेख|रचनाहरु|रचनाहरू|list|allworks/.test(nq)) return listAll(works);
+      if (/सिफारिस|रामरो(कविता|रचना)|कुनपढ|recommend/.test(nq)) {
+        var r = works.slice().sort(function () { return Math.random() - 0.5; }).slice(0, 3);
+        return '📌 आज यी पढ्न सक्नुहुन्छ:\n' + r.map(function (x) { return '• ' + x.title + ' (' + x.genre + ')'; }).join('\n') +
+          '\n\nनाम लेखेर "बारे बताउनुस्" भन्नुभयो भने त्यसको विश्लेषण दिन्छु।';
+      }
+      return null;
+    }
+    function addBubble(text, who) {
+      var box = document.getElementById('sameerAIMessages');
+      if (!box) return;
+      var d = document.createElement('div');
+      d.className = 'sameerai-msg ' + who;
+      d.textContent = text;
+      box.appendChild(d);
+      box.scrollTop = box.scrollHeight;
+    }
+    var tries = 0;
+    var t = setInterval(function () {
+      tries++;
+      var input = document.getElementById('sameerAIInput');
+      if (typeof window.sendSameerAIMessage === 'function' && input && !window.sendSameerAIMessage.__spgWorks) {
+        clearInterval(t);
+        var orig = window.sendSameerAIMessage;
+        window.sendSameerAIMessage = function () {
+          var q = (input.value || '').trim();
+          if (q) {
+            var res = null;
+            try { res = answer(q, allWorks()); } catch (e) { res = null; }
+            if (res) {
+              addBubble(q, 'user'); input.value = '';
+              setTimeout(function () { addBubble(res, 'bot'); }, 350);
+              return;
+            }
+          }
+          return orig.apply(this, arguments);
+        };
+        window.sendSameerAIMessage.__spgWorks = true;
+        window.sendSameerAIMessage.__spgWrapped = false;
+      } else if (tries > 80) clearInterval(t);
+    }, 120);
   })();
 
   /* ---------- समीर AI: जवाफ नभेटे "Google मा खोज्नुस्" लिंक थप्ने ----------
@@ -1396,7 +1622,7 @@
     syncAdmin();
     var grid = document.getElementById('allCards');
     if (grid) new MutationObserver(apply).observe(grid, { childList: true, subtree: true });
-    loadMap().then(rebuildAll);
+    loadMap().then(function () { rebuildAll(); syncHeroNative(); });
     loadDeleted().then(rebuildAll);
     loadExtra().then(renderExtra);
     initPoemFit();
