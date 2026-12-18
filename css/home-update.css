@@ -293,3 +293,30 @@ body.spg-view-as #spMenuAddPost{ display:none !important; }
 #spMenuCode{ display:none !important; }
 body.spg-admin #spMenuCode{ display:flex !important; }
 body.spg-view-as #spMenuCode{ display:none !important; }
+
+/* ===== v43: पुराना फोन (Chrome<87) का लागि fallback — inset / aspect-ratio ===== */
+.modal-overlay,.share-modal,.sp-ov{top:0;right:0;bottom:0;left:0}
+.slider,.hero-slide-bg,.bk-cover-box .bk-full{top:0;right:0;bottom:0;left:0}
+.bk-cover-box::after{top:0;right:0;bottom:0;left:0}
+.bk-cover-box .bk-bg{top:-12%;left:-12%}
+@supports not (aspect-ratio:1/1){
+  .bk-cover-box::before{content:"";display:block;padding-top:133.33%}
+}
+@supports not (gap:1px){
+  #allCards{display:block !important}
+  #allCards > *{margin-bottom:28px}
+}
+
+/* ===== v43: Chat पूरै screen (full-screen) ===== */
+#cvChat,#caInbox,#caThread{background:#faf6f0;align-items:stretch;justify-content:stretch}
+[data-theme="dark"] #cvChat,[data-theme="dark"] #caInbox,[data-theme="dark"] #caThread{background:#1e1a2b}
+#cvChat .sp-sheet,#caInbox .sp-sheet,#caThread .sp-sheet{
+  max-width:none;width:100%;height:100%;max-height:none;border-radius:0;
+  display:flex;flex-direction:column;overflow:hidden;
+  padding:12px 14px calc(10px + env(safe-area-inset-bottom,0px));
+}
+#cvChat .sp-sheet h2,#caInbox .sp-sheet h2,#caThread .sp-sheet h2{margin:0 0 2px;padding:6px 44px 0}
+#cvChat .sp-x,#caInbox .sp-x,#caThread .sp-x{left:8px;right:auto;top:8px;font-size:26px;line-height:1}
+#cvChat .chat-box,#caThread .chat-box{flex:1 1 auto;max-height:none;min-height:0;margin:8px 0}
+#caInbox .sp-sheet > div:last-child,#caInbox #caList{flex:1 1 auto;min-height:0;overflow-y:auto}
+#cvChat .chat-input-row,#caThread .chat-input-row{flex:0 0 auto}
