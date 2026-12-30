@@ -2,7 +2,7 @@
 // समीर साहित्य संग्रह — Service Worker (PWA)
 // ================================================
 
-const CACHE_NAME = 'samir-sahitya-v41';
+const CACHE_NAME = 'samir-sahitya-v44';
 const CACHE_URLS = [
   './',
   './index.html',
@@ -48,9 +48,41 @@ self.addEventListener('install', event => {
       return Promise.allSettled(
         CACHE_URLS.map(url => cache.add(url).catch(err => console.warn('[SW] skip:', url, err)))
       );
-    }).then(() => self.skipWaiting())
+    }).then(() => precacheData()).then(() => self.skipWaiting())
   );
 });
+
+// ── Offline सहायक: query (?t=..) हटाएको key, र नयाँ रचनाका फोटो पहिले नै cache गर्ने ──
+function stripKey(url) {
+  const u = new URL(url, self.location.href);
+  return new Request(u.origin + u.pathname);
+}
+const DATA_FILES = ['./data/extra-posts.json', './data/book-covers.json', './data/upcoming.json', './data/kavita.js'];
+async function precacheImagesFromText(text) {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const found = new Set(text.match(/covers\/[^"'\s\\)<>]+?\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s\\)<>]*)?/gi) || []);
+    await Promise.all([...found].map(async rel => {
+      const url = new URL(rel.trim(), self.registration.scope).href;
+      if (await cache.match(url)) return;
+      try { await cache.add(url); } catch (e) {}
+    }));
+  } catch (e) {}
+}
+async function precacheData() {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    await Promise.all(DATA_FILES.map(async f => {
+      try {
+        const r = await fetch(f, { cache: 'no-store' });
+        if (r && r.status === 200) {
+          await cache.put(stripKey(f), r.clone());
+          await precacheImagesFromText(await r.text());
+        }
+      } catch (e) {}
+    }));
+  } catch (e) {}
+}
 
 // ── Activate: पुरानो cache हटाउने ─────────────────
 self.addEventListener('activate', event => {
@@ -91,15 +123,21 @@ self.addEventListener('fetch', event => {
     url.pathname.endsWith('/');
 
   if (isCode) {
+    const key = stripKey(req.url);
     event.respondWith(
       fetch(req).then(response => {
         if (response && response.status === 200) {
           const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(req, copy));
+          caches.open(CACHE_NAME).then(cache => cache.put(key, copy));
+          if (/\/data\/(extra-posts|book-covers|upcoming)\.json$|\/data\/kavita\.js$/.test(url.pathname)) {
+            const c2 = response.clone();
+            event.waitUntil(c2.text().then(precacheImagesFromText));
+          }
         }
         return response;
       }).catch(() =>
-        caches.match(req).then(cached => cached || (req.destination === 'document' ? caches.match('./index.html') : undefined))
+        caches.match(key).then(cached => cached || caches.match(req, { ignoreSearch: true })).then(cached =>
+          cached || (req.destination === 'document' ? caches.match('./index.html') : undefined))
       )
     );
     return;
@@ -114,9 +152,9 @@ self.addEventListener('fetch', event => {
         const copy = response.clone();
         caches.open(CACHE_NAME).then(cache => cache.put(req, copy));
         return response;
-      }).catch(() => {
-        if (req.destination === 'document') return caches.match('./index.html');
-      });
+      }).catch(() =>
+        caches.match(req, { ignoreSearch: true }).then(c => c || (req.destination === 'document' ? caches.match('./index.html') : undefined))
+      );
     })
   );
 });
