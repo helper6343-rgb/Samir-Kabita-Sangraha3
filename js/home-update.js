@@ -456,6 +456,9 @@
     });
     if (widest > avail * 0.98) {
       var size = Math.max(POEM_MIN, Math.floor(base * (avail * 0.97 / widest) * 10) / 10);
+      /* लामा अनुच्छेद भएको लेख/कथा: एक लाइनमा मिलाउँदा अक्षर निकै सानो हुन्थ्यो —
+         त्यस्तोमा सामान्य ठूलो अक्षर (20px) राखेर लाइन आफैं तलतिर बर्सिन दिने */
+      if (size < 15) { size = POEM_BASE; pc.style.textAlign = 'left'; }
       pc.style.fontSize = size + 'px';
     }
   }
